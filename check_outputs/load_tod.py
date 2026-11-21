@@ -5,8 +5,8 @@ import matplotlib.pyplot as plt
 import os, sys
 import h5py as h5
 
-path_to_tod = "/cephfs/soukdata/user_data/henachman/sim_outputs"
-sim_path = "trial_f090_i1_Mars"
+path_to_tod = "/shared_home/henachman/data/sim_outputs/CMB"
+sim_path = "BigSquare_lruK_day1_f090_261112_232415"
 
 full_path = os.path.join(path_to_tod, sim_path)
 
@@ -23,16 +23,18 @@ for file in os.listdir(data_path):
     if file.endswith(".h5"):
         h5_files.append(file)
 
-print(h5_files)
+print(f"{len(h5_files)} data files")
 
 # Load the first h5_file
 with h5.File(os.path.join(data_path, h5_files[0]), 'r') as f:
     print(f.keys())
+    for key in f.keys():
+        print(f"{key} : {f[key].keys()}")
     detdata = f['detdata']
     signal = detdata['signal'][:]
     n_det, n_samp = signal.shape
-    print(n_det, n_samp)
-    print(f['shared'].keys())
+    # print(n_det, n_samp)
+    # print(f['shared'].keys())
 
 # %%
 

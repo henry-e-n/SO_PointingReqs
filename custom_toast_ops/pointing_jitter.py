@@ -24,49 +24,92 @@ class PointingJitter(Operator):
     """
     Add a pointing jitter to the telescope pointing.
 
-    This jitter is defined as:
+    There are three different methods for applying jitter
+    - tangent-plane / Cartesian coordinates
+    - Radial coordinates
+    - offset - not a jitter but a fixed offset in az, el or psi
 
-    $\delta_{lon} = -\sigma_{az} \cdot \mathcal{Z}_{az} - A \sin{f t}$
+    the method can be specified with the PointingJitter.method tag.
 
-    $\delta_{lat} = \sigma_{el} \cdot \mathcal{Z}_{el} + A \sin{f t}$
-    
-    $\delta_{\psi} = \sigma_{\psi} \cdot \mathcal{Z}_{\psi}$
+    1. The tangent-plane / Cartesian method:
+        - $\delta_{lon} = -\sigma_{az} \cdot \mathcal{Z}_{az} - A \sin{f t}$
+        - $\delta_{lat} = \sigma_{el} \cdot \mathcal{Z}_{el} + A \sin{f t}$
+        - $\delta_{\psi} = \sigma_{\psi} \cdot \mathcal{Z}_{\psi}$
+
+    2. The radial method: This jitter is defined as a
+    radial offset in az el coordinates.
+        - $\delta_r = \sigma_{az} \cdot \mathcal{Z}_{az}$
+        - $\theta = \mathcal{U}$
+    Then the r, $\theta$ coordinates are decomposed into lon lat coordinates. 
+        - $\delta_{lon} = \delta_r \cos{\theta}$
+        - $\delta_{lat} = \delta_r \sin{\theta}$
+        - $\delta_{\psi} = \sigma_{\psi} \cdot \mathcal{Z}_{\psi}$
+
+    3. The offset method.
 
     """
 
     API = Int(0, help="Internal interface version for this operator")
 
     seed = Int(0, help="Random number generator seed for the pointing jitter")
+
+    # Method Tag
+    method = Unicode(
+        'tangent',
+        help="Tag specifying the type of jitter to add. Choose from `tangent`, `radial`, or `offset`."
+    )
+
+    # TanCart Tags
     sigma_az = Float(
-        0.0,
+        None,
         help="Gaussian az offset rms [arcsec] to be applied to the telescope boresight pointing",
     )
 
     sigma_el = Float(
-        0.0,
+        None,
         help="Gaussian el offset rms [arcsec] to be applied to the telescope boresight pointing",
     )
 
     sigma_psi = Float(
-            0.0,
-            help="Gaussian roll offset (corotator) rms [arcsec] to be applied to the telescope boresight pointing",
-        )
-
-    variance_r = Float(
-        0.0,
-        help="The variance in the jitter value as defined by $\sigma_r^2$. This overwrites the sigma_r parameter."
+        None,
+        help="Gaussian roll offset (corotator) rms [arcsec] to be applied to the telescope boresight pointing",
     )
 
     sin_amp = Float(
-        0.0,
+        None,
         help="The amplitude of the sinusoidal jitter (in radians) to be applied to the telescope boresight pointing",
     )
 
     sin_freq = Float(
-        1.0,
+        None,
         help="The frequency of the sinusoidal jitter (in rad/samples) to be applied to the telescope boresight pointing",
     )
 
+    # Radial Method
+    sigma_r = Float(
+        None,
+        help="Gaussian r offset rms [arcsec] to be applied to the telescope boresight pointing",
+    )
+
+    variance_r = Float(
+        None,
+        help="The variance in the jitter value as defined by $\sigma_r^2$. This overwrites the sigma_r parameter."
+    )
+
+    # Offset Method
+
+    dxi = Float(
+        None,
+        help="The deflection in Xi coordinates (in arcsec) to be applied to the telescope boresight pointing",
+    )
+
+    deta = Float(
+        None,
+        help="The deflection in Eta coordinates (in arcsec) to be applied to the telescope boresight pointing",
+    )
+
+
+    # Other Inputs
     boresight_azel = Unicode(
         defaults.boresight_azel,
         allow_none=True,
@@ -98,54 +141,134 @@ class PointingJitter(Operator):
     @function_timer
     def _exec(self, data, detectors=None, **kwargs):
         log = Logger.get()
-        log.info(f"\nExecuting PointingJitter operator with seed={self.seed}, sigma_az={self.sigma_az}, sigma_el={self.sigma_el}, sigma_psi={self.sigma_psi}, sin_amp={self.sin_amp}, sin_freq={self.sin_freq}")
-        if self.variance_r != 0.0:
-            # Variance has been defined - set sigma az and sigma el to sqrt of variance
-            self.sigma_az = np.sqrt((self.variance_r*u.arcsec*u.arcsec)).to(u.rad).value
-            self.sigma_el = np.sqrt((self.variance_r*u.arcsec*u.arcsec)).to(u.rad).value
-        self.sigma_az = (self.sigma_az*u.arcsec).to(u.rad).value
-        self.sigma_el = (self.sigma_el*u.arcsec).to(u.rad).value
-        self.sigma_psi = (self.sigma_psi*u.arcsec).to(u.rad).value
-        for ob in data.obs:
+        log.info(f"\nExecuting PointingJitter operator with method : {self.method}")
 
-            # Define the deflection in Xi Eta coordinates
-            # Convert the lists to arrays
-            num_samples = ob.n_local_samples
-            first = ob.local_index_offset
-            # Draw from random Gaussian
-            draws = [
-                toast.rng.random(num_samples, key=(self.seed, ob.uid),
-                                 counter=(i,first), sampler="gaussian")
-                for i in range(3)
-            ]
-            t = np.arange(first, first + num_samples)
+        # First determine the method to be used
+        if self.method == 'tangent':
+            if self.variance_r != 0.0:
+                # Variance has been defined - set sigma az and sigma el to sqrt of variance
+                self.sigma_az = np.sqrt((self.variance_r*u.arcsec*u.arcsec)).to(u.rad).value
+                self.sigma_el = np.sqrt((self.variance_r*u.arcsec*u.arcsec)).to(u.rad).value
+            self.sigma_az = (self.sigma_az*u.arcsec).to(u.rad).value
+            self.sigma_el = (self.sigma_el*u.arcsec).to(u.rad).value
+            self.sigma_psi = (self.sigma_psi*u.arcsec).to(u.rad).value
+            for ob in data.obs:
 
-            # Make a sinusoidal term
-            sine_term = self.sin_amp * np.sin(self.sin_freq * t)
+                # Define the deflection in Xi Eta coordinates
+                # Convert the lists to arrays
+                num_samples = ob.n_local_samples
+                first = ob.local_index_offset
+                # Draw from random Gaussian
+                draws = [
+                    toast.rng.random(num_samples, key=(self.seed, ob.uid),
+                                    counter=(i,first), sampler="gaussian")
+                    for i in range(3)
+                ]
+                t = np.arange(first, first + num_samples)
 
-            # Make the jitter terms
-            lon_noise = -self.sigma_az * draws[0] - sine_term
-            lat_noise = self.sigma_el * draws[1] + sine_term
-            psi_noise = self.sigma_psi * draws[2] # No sine term for corotator
+                # Make a sinusoidal term
+                if self.sin_amp is None:
+                    # If there is no sin amplitude specified
+                    # make it 0 so it will have no effect on 
+                    # the pointing.
+                    self.sin_amp = 0.0
+                    self.sin_freq = 1.0
+                sine_term = self.sin_amp * np.sin(self.sin_freq * t)
 
-            # q_off = qa.mult(
-            #     qa.mult(qa.rotation(y, daz_term), qa.rotation(x, -del_term)),
-            #     qa.rotation(z, dpsi_term)
-            # )
+                # Make the jitter terms
+                lon_noise = -self.sigma_az * draws[0] - sine_term
+                lat_noise = self.sigma_el * draws[1] + sine_term
+                psi_noise = self.sigma_psi * draws[2] # No sine term for corotator
 
-            azel_nom = ob.shared[self.boresight_azel].data
-            lon_arr, lat_arr, psi_arr = qa.to_lonlat_angles(azel_nom)
-            # add the noise term
-            lon_arr += lon_noise
-            lat_arr += lat_noise
-            psi_arr += psi_noise
+                azel_nom = ob.shared[self.boresight_azel].data
+                lon_arr, lat_arr, psi_arr = qa.to_lonlat_angles(azel_nom)
+                # add the noise term
+                lon_arr += lon_noise
+                lat_arr += lat_noise
+                psi_arr += psi_noise
 
-            azel_jitter = qa.from_lonlat_angles(lon_arr, lat_arr, psi_arr)
-            # azel jitter is the jittered quaternion
-            # to get deflection quaternion, we need to multiply by the inverse of the nominal quaternion
+                azel_jitter = qa.from_lonlat_angles(lon_arr, lat_arr, psi_arr)
+                # azel jitter is the jittered quaternion
+                # to get deflection quaternion, we need to multiply by the inverse of the nominal quaternion
 
-            q_off = qa.mult(qa.inv(azel_nom), azel_jitter)
+                q_off = qa.mult(qa.inv(azel_nom), azel_jitter)
 
+        if self.method == 'radial':
+            if self.variance_r != 0.0:
+                # Variance has been defined - set sigma r to sqrt
+                self.sigma_r = np.sqrt((self.variance_r*u.arcsec*u.arcsec)).to(u.rad).value
+            self.sigma_r = (self.sigma_r*u.arcsec).to(u.rad).value
+            self.sigma_psi = (self.sigma_psi*u.arcsec).to(u.rad).value
+            for ob in data.obs:
+    
+                # Define the deflection in Xi Eta coordinates
+                # Convert the lists to arrays
+                num_samples = ob.n_local_samples
+                first = ob.local_index_offset
+                # Draw from random Gaussian
+                draws = [
+                    toast.rng.random(num_samples, key=(self.seed, ob.uid),
+                                        counter=(i,first), sampler="gaussian")
+                    for i in range(2)
+                ]
+    
+                theta_draw = [
+                    toast.rng.random(num_samples, key=(self.seed, ob.uid),
+                                        counter=(i, first), sampler="uniform")
+                    for i in range(1)
+                ]
+                t = np.arange(first, first + num_samples)
+    
+                # Make the jitter terms
+                r_sample = self.sigma_r * draws[0]
+                theta_sample = theta_draw[0]
+    
+                lon_noise = r_sample*np.cos(theta_sample)
+                lat_noise = r_sample*np.sin(theta_sample)
+                psi_noise = self.sigma_psi * draws[1] # No sine term for corotator
+    
+                azel_nom = ob.shared[self.boresight_azel].data
+                lon_arr, lat_arr, psi_arr = qa.to_lonlat_angles(azel_nom)
+                # add the noise term
+                lon_arr += lon_noise
+                lat_arr += lat_noise
+                psi_arr += psi_noise
+    
+                azel_jitter = qa.from_lonlat_angles(lon_arr, lat_arr, psi_arr)
+                # azel jitter is the jittered quaternion
+                # to get deflection quaternion, we need to multiply by the inverse of the nominal quaternion
+    
+                q_off = qa.mult(qa.inv(azel_nom), azel_jitter)
+
+            if self.method == 'offset':
+                if self.dxi is None or self.deta is None:
+                    raise ValueError("Method `offset` was chosen but offset values are type None.")
+                self.dxi = (self.dxi*u.arcsec).to(u.rad).value
+                self.deta = (self.deta*u.arcsec).to(u.rad).value
+                for ob in data.obs:
+                    num_samples = ob.n_local_samples
+                    # Define the deflection in Xi Eta coordinates
+                    # Convert the lists to arrays
+                    # dxi = np.array(self.dxi)
+                    # deta = np.array(self.deta)
+                    # Convert the Xi Eta deflection to quaternions
+                    q_off = toast.instrument_coords.xieta_to_quat(self.dxi, self.deta, 0.0)
+                    # Apply deflection to the boresight pointing (in both azel and radec coordinates)
+        
+                    for key_in, key_out in (
+                        (self.boresight_azel, self.boresight_azel_out),
+                        (self.boresight_radec, self.boresight_radec_out),
+                    ):
+                        key_out = key_out or key_in
+                        if key_out not in ob.shared:
+                            # Assigns to the output key if it doesn't exist yet
+                            ob.shared.create_column(key_out, shape=(num_samples, 4), dtype=np.float64())
+                        new = None
+                        if ob.comm_col_rank == 0:
+                            new = qa.mult(ob.shared[key_in].data, q_off)
+                            # Now we get the new jittered pointing (in the given coordinate system)
+                            # By multiplying the input nominal pointing by the deflection quaternion
+                        ob.shared[key_out].set(new, fromrank=0)
             for key_in, key_out in (
                 (self.boresight_azel, self.boresight_azel_out),
                 (self.boresight_radec, self.boresight_radec_out),
@@ -187,47 +310,3 @@ class PointingJitter(Operator):
             "meta": list()
         }
         return return_dict
-
-
-"""
-# The old way of doing things
-# Make an array of random values between 0 and max
-az_rand_jitter = np.random.randn(num_samples)*self.max_daz - self.max_daz/2
-el_rand_jitter = np.random.randn(num_samples)*self.max_del - self.max_del/2
-corotator_jitter = np.random.randn(num_samples)*self.corotator_max - self.corotator_max/2
-
-az_sin = self.sin_amp*np.sin(self.sin_freq*np.arange(num_samples))
-el_sin = self.sin_amp*np.sin(self.sin_freq*np.arange(num_samples))
-
-lon_noise = -az_rand_jitter - az_sin
-lat_noise = el_rand_jitter + el_sin
-psi_noise = el_rand_jitter + el_sin
-
-if ob.comm_col_rank == 0:
-    lon_arr, lat_arr, psi_arr = qa.to_lonlat_angles(ob.shared[self.boresight_azel].data)
-    # add the noise term
-    lon_arr += lon_noise
-    lat_arr += lat_noise
-    psi_arr += psi_noise
-
-    # Recompose into quaternions
-    bore = qa.from_lonlat_angles(lon_arr, lat_arr, psi_arr)
-else:
-    bore = None
-ob.shared[self.boresight_azel].set(bore)
-
-if ob.comm_col_rank == 0:
-    lon_arr, lat_arr, psi_arr = qa.to_lonlat_angles(ob.shared[self.boresight_radec].data)
-    # add the noise term
-    lon_arr += lon_noise
-    lat_arr += lat_noise
-    psi_arr += psi_noise
-
-    # Recompose into quaternions
-    bore = qa.from_lonlat_angles(lon_arr, lat_arr, psi_arr)
-else:
-    bore = None
-ob.shared[self.boresight_radec].set(bore)
-
-del bore
-"""

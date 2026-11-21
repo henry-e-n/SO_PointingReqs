@@ -118,8 +118,8 @@ class PointingJitter(Operator):
             r_sample = self.sigma_r * draws[0]
             theta_sample = theta_draw[0]
 
-            lon_noise = r_sample*np.cos(theta_sample)
-            lat_noise = r_sample*np.sin(theta_sample)
+            lon_noise = r_sample*np.cos(theta_sample*2*np.pi)
+            lat_noise = r_sample*np.sin(theta_sample*2*np.pi)
             psi_noise = self.sigma_psi * draws[1] # No sine term for corotator
 
             azel_nom = ob.shared[self.boresight_azel].data
