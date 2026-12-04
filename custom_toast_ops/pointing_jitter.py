@@ -22,30 +22,31 @@ import astropy.units as u
 @trait_docs
 class PointingJitter(Operator):
     """
-    Add a pointing jitter to the telescope pointing.
+    Operator that adds a simulated jitter to the telescope pointing.
 
-    There are three different methods for applying jitter
-    - tangent-plane / Cartesian coordinates
-    - Radial coordinates
-    - offset - not a jitter but a fixed offset in az, el or psi
-
-    the method can be specified with the PointingJitter.method tag.
+    There are three different methods for applying jitter (specified by method arg)
+    - tangent-plane / Cartesian coordinates (method='tangent')
+    - radial coordinates (method='radial')
+    - offset - not a jitter but a fixed offset in az, el or psi (method='offset')
 
     1. The tangent-plane / Cartesian method:
-        - $\delta_{lon} = -\sigma_{az} \cdot \mathcal{Z}_{az} - A \sin{f t}$
-        - $\delta_{lat} = \sigma_{el} \cdot \mathcal{Z}_{el} + A \sin{f t}$
-        - $\delta_{\psi} = \sigma_{\psi} \cdot \mathcal{Z}_{\psi}$
+        * \u0394_lon = -\u03c3_az Z_az - Asin(f t)
+        * \u0394_lat = \u03c3_el Z_el + Asin(f t)
+        * \u0394_psi = \u03c3_psi Z_psi
 
     2. The radial method: This jitter is defined as a
-    radial offset in az el coordinates.
-        - $\delta_r = \sigma_{az} \cdot \mathcal{Z}_{az}$
-        - $\theta = \mathcal{U}$
-    Then the r, $\theta$ coordinates are decomposed into lon lat coordinates. 
-        - $\delta_{lon} = \delta_r \cos{\theta}$
-        - $\delta_{lat} = \delta_r \sin{\theta}$
-        - $\delta_{\psi} = \sigma_{\psi} \cdot \mathcal{Z}_{\psi}$
-
-    3. The offset method.
+    radial offset in az el coordinates using a Box-Muller transform.
+    Where the radial and angular components are drawn from Uniform'
+    distributions as follows:
+        * r = \u03c3_r  \u221A(-2 ln(U_2))
+        * \u03B8 = 2 \u03C0 U_1
+    
+    And the deflections in lon, lat, psi coordinates are thus:
+        * \u0394_lon = r cos(\u03B8)
+        * \u0394_lat = r sin(\u03B8)
+        * \u0394_psi = \u03c3_psi * Z_1
+        
+    3. The offset method. Define \u0394_\u03BE, and \u0394_\u03B7
 
     """
 

@@ -104,23 +104,23 @@ class PointingJitter(Operator):
             draws = [
                 toast.rng.random(num_samples, key=(self.seed, ob.uid),
                                  counter=(i,first), sampler="gaussian")
-                for i in range(2)
+                for i in range(1)
             ]
 
-            theta_draw = [
+            uniform_draws = [
                 toast.rng.random(num_samples, key=(self.seed, ob.uid),
-                                 counter=(i, first), sampler="uniform")
-                for i in range(1)
+                                 counter=(i, first), sampler="uniform_01")
+                for i in range(2)
             ]
             t = np.arange(first, first + num_samples)
 
             # Make the jitter terms
-            r_sample = self.sigma_r * draws[0]
-            theta_sample = theta_draw[0]
+            r_sample = self.sigma_r * np.sqrt(-2*np.log(uniform_draws[0]))
+            theta_sample = 2*np.pi*np.array(uniform_draws[1])
 
-            lon_noise = r_sample*np.cos(theta_sample*2*np.pi)
-            lat_noise = r_sample*np.sin(theta_sample*2*np.pi)
-            psi_noise = self.sigma_psi * draws[1] # No sine term for corotator
+            lon_noise = r_sample*np.cos(theta_sample)
+            lat_noise = r_sample*np.sin(theta_sample)
+            psi_noise = self.sigma_psi * draws[0] # No sine term for corotator
 
             azel_nom = ob.shared[self.boresight_azel].data
             lon_arr, lat_arr, psi_arr = qa.to_lonlat_angles(azel_nom)
