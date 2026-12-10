@@ -85,9 +85,8 @@ def fit_beam_gaussian(image_data):
 # %%
 # Generate a mock skewed beam with noise
 
-data_path = "/shared_home/henachman/data/sim_outputs/"
 maps_to_load = [
-    f"{data_path}/simple_hr10arcmin/mapmaker/mlmapmaker_sky_map.fits"
+    f"/shared_home/henachman/data/sim_outputs/Mars/Mars_rad30f090_261208_233146/filterbin_filtered_map.fits",
 ]
 
 with fits.open(maps_to_load[0]) as hdul1:

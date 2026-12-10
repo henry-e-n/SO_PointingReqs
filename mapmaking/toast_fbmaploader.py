@@ -379,7 +379,7 @@ def sparse_gnomview(nside, nest, pix, vals, rot_est, xsize=600, reso=0.5, est_ro
         pix_num = np.where(pix_s[j] == p, j, n).astype(np.int64)
         return pix_num   # integer index
 
-    proj = GnomonicProj(rot=rot, xsize=xsize, ysize=xsize, reso=reso)
+    proj = GnomonicProj(rot=rot, xsize=xsize, ysize=xsize, reso=reso, coord='G')
     img = proj.projmap(vals_s, lookup)
 
     if est_rot:

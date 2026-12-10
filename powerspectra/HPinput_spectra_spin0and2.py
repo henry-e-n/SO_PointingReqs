@@ -38,7 +38,7 @@ spectra = ["TT", "TE", "TB", "ET", "BT", "EE", "EB", "BE", "BB"]
 # clfile are the camb lensed power spectra
 clfile = "/shared_home/henachman/home/software/pspy/tutorials/data/bode_almost_wmap5_lmax_1e4_lensedCls_startAt2.dat"
 path_to_data = "/shared_home/henachman/data/sim_outputs/CMB/"
-path_to_test = os.path.join(path_to_data, "BigSquare", "BigSquare_lruK_day1_offsetdeta30_f090_261118_223920") # BigSquare_lruK_day1_offsetdxi30_f090_261118_223910
+path_to_test = os.path.join(path_to_data, "BigSquare", "BigSquare_rad30f090_261201_225223") # BigSquare_lruK_day1_offsetdxi30_f090_261118_223910
 path_to_fits = os.path.join(path_to_test, "filterbin_filtered_map.fits")
 # path_to_fits = "/shared_home/henachman/home/SO_PointingReqs/powerspectra/HP_result_spectra_spin0and2/split_0_run_HEALPIX.fits"
 # n_splits stand for the number of splits we want to simulate

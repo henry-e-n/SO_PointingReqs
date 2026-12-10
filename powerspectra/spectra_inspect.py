@@ -21,6 +21,7 @@ print(directories)
 
 spec_files = [
     os.path.join(path_to_tests, item, "ps_output", "spectra_split_0xsplit_0_run_HEALPIX.dat") for item in directories
+    if os.path.exists(os.path.join(path_to_tests, item, "ps_output", "spectra_split_0xsplit_0_run_HEALPIX.dat"))
 ]
 
 print(spec_files)
@@ -42,7 +43,7 @@ plt.figure(figsize=(10,8))
 
 for c, spec_file in enumerate(spec_files):
     lb, Db_spec = so_spectra.read_ps(spec_file)
-    plt.plot(lb, Db_spec, "o", label = labels[c])
+    plt.plot(lb, Db_spec, label = labels[c])
     # plt.plot(lb, ps_theory_b[f], color="lightblue", label="binned theory")
 plt.plot(l, ps_theory[spectra], color="grey", label="theory")
 plt.ylabel(r"$D^{%s}_{\ell}$" % spectra, fontsize=20)

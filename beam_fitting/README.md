@@ -1,0 +1,1 @@
+This folder contains some code for doing beam fitting of a point source map. Most of these codes don't actually run without errors but there might be some useful stuff interspersed. 
