@@ -1,4 +1,4 @@
-# A new TOAST operator for adding a pointing jitter or offset to the telescope pointing.
+# A new TOAST operator for adding a pointing jitter to the telescope pointing.
 # This is modeled after the HWP Wobble operator.
 # Author : Henry Nachman
 
@@ -15,33 +15,36 @@ import astropy.units as u
 
 @trait_docs
 class PointingJitter(Operator):
-    """
-    Operator that adds a simulated jitter to the telescope pointing.
+    """Operator that adds a simulated jitter to the telescope pointing.
 
-    There are three different methods for applying jitter (specified by method arg)
-    - tangent-plane / Cartesian coordinates (method='tangent')
-    - radial coordinates (method='radial')
-    - offset - not a jitter but a fixed offset in az, el or psi (method='offset')
+    There are two different methods for applying jitter, selected with the
+    ``method`` argument:
 
-    1. The tangent-plane / Cartesian method:
-        * \u0394_lon = -\u03c3_az Z_az - Asin(f t)
-        * \u0394_lat = \u03c3_el Z_el + Asin(f t)
-        * \u0394_psi = \u03c3_psi Z_psi
+    - tangent-plane / Cartesian coordinates (``method='tangent'``)
+    - radial coordinates (``method='radial'``)
 
-    2. The radial method: This jitter is defined as a
-    radial offset in az el coordinates using a Box-Muller transform.
-    Where the radial and angular components are drawn from Uniform'
-    distributions as follows:
-        * r = \u03c3_r  \u221a(-2 ln(U_2))
-        * \u03b8 = 2 \u03c0 U_1
+    **Tangent-plane / Cartesian method**
 
-    And the deflections in lon, lat, psi coordinates are thus:
-        * \u0394_lon = r cos(\u03b8)
-        * \u0394_lat = r sin(\u03b8)
-        * \u0394_psi = \u03c3_psi * Z_1
+    The deflections are:
 
-    3. The offset method. Define \u0394_\u03be, and \u0394_\u03b7
+    - Δ_lon = -σ_az Z_az - A sin(f t)
+    - Δ_lat = σ_el Z_el + A sin(f t)
+    - Δ_psi = σ_psi Z_psi
 
+    **Radial method**
+
+    This jitter is defined as a radial offset in az/el coordinates using a
+    Box-Muller transform, where the radial and angular components are drawn
+    from uniform distributions as follows:
+
+    - r = σ_r √(-2 ln(U_2))
+    - θ = 2π U_1
+
+    The deflections in lon, lat, psi coordinates are then:
+
+    - Δ_lon = r cos(θ)
+    - Δ_lat = r sin(θ)
+    - Δ_psi = σ_psi Z_1
     """
 
     API = Int(0, help="Internal interface version for this operator")
@@ -51,7 +54,7 @@ class PointingJitter(Operator):
     # Method Tag
     method = Unicode(
         "tangent",
-        help="Tag specifying the type of jitter to add. Choose from `tangent`, `radial`, or `offset`.",
+        help="Tag specifying the type of jitter to add. Choose from `tangent`, or `radial`. (default='tangent')",
     )
 
     # TanCart Tags
@@ -91,22 +94,9 @@ class PointingJitter(Operator):
         help=r"The variance in the jitter value as defined by $\sigma_r^2$. This overwrites the sigma_r parameter.",
     )
 
-    # Offset Method
-
-    dxi = Float(
-        0.0,
-        help="The deflection in Xi coordinates (in arcsec) to be applied to the telescope boresight pointing",
-    )
-
-    deta = Float(
-        0.0,
-        help="The deflection in Eta coordinates (in arcsec) to be applied to the telescope boresight pointing",
-    )
-
     # Other Inputs
     boresight_azel = Unicode(
         defaults.boresight_azel,
-        allow_none=True,
         help="Observation shared key for boresight Az/El",
     )
 
@@ -118,7 +108,6 @@ class PointingJitter(Operator):
 
     boresight_radec = Unicode(
         defaults.boresight_radec,
-        allow_none=True,
         help="Observation shared key for boresight RA/Dec",
     )
 
@@ -135,10 +124,7 @@ class PointingJitter(Operator):
     def _exec(self, data, detectors=None, **kwargs):
         log = Logger.get()
         # Search the arguments to determine which method has been specified
-        if self.deta != 0.0 or self.dxi != 0.0:
-            # offset arguments have been specified
-            self.method = "offset"
-        elif self.sigma_r != 0.0:
+        if self.sigma_r != 0.0:
             # radial argument has been specified
             self.method = "radial"
         log.info(f"\nExecuting PointingJitter operator with method : {self.method}")
@@ -286,41 +272,8 @@ class PointingJitter(Operator):
                     (self.boresight_azel, self.boresight_azel_out),
                     (self.boresight_radec, self.boresight_radec_out),
                 ):
-                    key_out = key_out or key_in
-                    if key_out not in ob.shared:
-                        # Assigns to the output key if it doesn't exist yet
-                        ob.shared.create_column(
-                            key_out, shape=(num_samples, 4), dtype=np.float64()
-                        )
-                    new = None
-                    if ob.comm_col_rank == 0:
-                        new = qa.mult(ob.shared[key_in].data, q_off)
-                        # Now we get the new jittered pointing (in the given coordinate system)
-                        # By multiplying the input nominal pointing by the deflection quaternion
-                    ob.shared[key_out].set(new, fromrank=0)
-
-        if self.method == "offset":
-            if self.dxi == 0.0 and self.deta == 0.0:
-                raise ValueError(
-                    "Offset jitter has been enabled, but offset amount "
-                    "- dxi and deta - have not been specified or are 0."
-                    "Please specify a jitter amount, change the jitter method, or "
-                    "disable the jitter operator."
-                )
-            self.dxi = (self.dxi * u.arcsec).to(u.rad).value
-            self.deta = (self.deta * u.arcsec).to(u.rad).value
-            for ob in data.obs:
-                num_samples = ob.n_local_samples
-                # Define the deflection in Xi Eta coordinates
-                # Convert the Xi Eta deflection to quaternions
-                q_off = toast.instrument_coords.xieta_to_quat(self.dxi, self.deta, 0.0)
-                # Apply deflection to the boresight pointing (in both azel and radec coordinates)
-
-                for key_in, key_out in (
-                    (self.boresight_azel, self.boresight_azel_out),
-                    (self.boresight_radec, self.boresight_radec_out),
-                ):
-                    key_out = key_out or key_in
+                    if key_out is None:
+                        key_out = key_in
                     if key_out not in ob.shared:
                         # Assigns to the output key if it doesn't exist yet
                         ob.shared.create_column(
