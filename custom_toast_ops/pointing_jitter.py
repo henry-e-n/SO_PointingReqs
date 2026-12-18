@@ -118,10 +118,6 @@ class PointingJitter(Operator):
     @function_timer
     def _exec(self, data, detectors=None, **kwargs):
         log = Logger.get()
-        # Search the arguments to determine which method has been specified
-        if self.sigma_r != 0.0:
-            # radial argument has been specified
-            self.method = "radial"
         log.info(f"\nExecuting PointingJitter operator with method : {self.method}")
         # Apply the corresponding method
         if self.method == "tangent":
@@ -133,9 +129,9 @@ class PointingJitter(Operator):
                     "disable the jitter operator."
                 )
             # Convert the jitter amounts from arcsec to radians
-            self.sigma_az = (self.sigma_az * u.arcsec).to(u.rad).value
-            self.sigma_el = (self.sigma_el * u.arcsec).to(u.rad).value
-            self.sigma_psi = (self.sigma_psi * u.arcsec).to(u.rad).value
+            self.sigma_az = (self.sigma_az).to(u.rad).value
+            self.sigma_el = (self.sigma_el).to(u.rad).value
+            self.sigma_psi = (self.sigma_psi).to(u.rad).value
             for ob in data.obs:
                 num_samples = ob.n_local_samples
                 first = ob.local_index_offset
@@ -200,8 +196,8 @@ class PointingJitter(Operator):
                     "disable the jitter operator."
                 )
             # Convert from arcsec to radians
-            self.sigma_r = (self.sigma_r * u.arcsec).to(u.rad).value
-            self.sigma_psi = (self.sigma_psi * u.arcsec).to(u.rad).value
+            self.sigma_r = (self.sigma_r).to(u.rad).value
+            self.sigma_psi = (self.sigma_psi).to(u.rad).value
             for ob in data.obs:
                 num_samples = ob.n_local_samples
                 first = ob.local_index_offset
