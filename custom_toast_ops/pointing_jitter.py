@@ -5,7 +5,7 @@
 import numpy as np
 import toast
 from toast.timing import function_timer
-from toast.traits import trait_docs, Int, Unicode, List, Float
+from toast.traits import trait_docs, Int, Unicode, Quantity
 from toast.ops.operator import Operator
 from toast.utils import Logger
 from toast.observation import default_values as defaults
@@ -49,7 +49,7 @@ class PointingJitter(Operator):
 
     API = Int(0, help="Internal interface version for this operator")
 
-    seed = Int(0, help="Random number generator seed for the pointing jitter")
+    realization = Int(0, help="Random number generator seed for the pointing jitter")
 
     # Method Tag
     method = Unicode(
@@ -58,40 +58,35 @@ class PointingJitter(Operator):
     )
 
     # TanCart Tags
-    sigma_az = Float(
-        0.0,
+    sigma_az = Quantity(
+        0.0 * u.arcsec,
         help="Gaussian az offset rms [arcsec] to be applied to the telescope boresight pointing",
     )
 
-    sigma_el = Float(
-        0.0,
+    sigma_el = Quantity(
+        0.0 * u.arcsec,
         help="Gaussian el offset rms [arcsec] to be applied to the telescope boresight pointing",
     )
 
-    sigma_psi = Float(
-        0.0,
+    sigma_psi = Quantity(
+        0.0 * u.arcsec,
         help="Gaussian roll offset (corotator) rms [arcsec] to be applied to the telescope boresight pointing",
     )
 
-    sin_amp = Float(
-        0.0,
-        help="The amplitude of the sinusoidal jitter (in radians) to be applied to the telescope boresight pointing",
+    sin_amp = Quantity(
+        0.0 * u.arcsec,
+        help="The amplitude of the sinusoidal jitter (in arcsec) to be applied to the telescope boresight pointing",
     )
 
-    sin_freq = Float(
-        0.0,
-        help="The frequency of the sinusoidal jitter (in rad/samples) to be applied to the telescope boresight pointing",
+    sin_freq = Quantity(
+        0.0 / u.s,
+        help="The frequency of the sinusoidal jitter (in cycles/sec or Hz) to be applied to the telescope boresight pointing",
     )
 
     # Radial Method
-    sigma_r = Float(
-        0.0,
+    sigma_r = Quantity(
+        0.0 * u.arcsec,
         help="Gaussian r offset rms [arcsec] to be applied to the telescope boresight pointing",
-    )
-
-    variance_r = Float(
-        0.0,
-        help=r"The variance in the jitter value as defined by $\sigma_r^2$. This overwrites the sigma_r parameter.",
     )
 
     # Other Inputs
@@ -130,19 +125,10 @@ class PointingJitter(Operator):
         log.info(f"\nExecuting PointingJitter operator with method : {self.method}")
         # Apply the corresponding method
         if self.method == "tangent":
-            if self.variance_r != 0.0:
-                # Variance has been defined - set sigma az and sigma el to sqrt of variance
-                self.sigma_az = (
-                    np.sqrt((self.variance_r * u.arcsec * u.arcsec)).to(u.rad).value
-                )
-                self.sigma_el = (
-                    np.sqrt((self.variance_r * u.arcsec * u.arcsec)).to(u.rad).value
-                )
-            # If variance is not defined, use the input sigma_az and sigma_el
             if self.sigma_az == 0.0 and self.sigma_el == 0.0 and self.sigma_psi == 0.0:
                 raise ValueError(
                     "Tangent jitter has been enabled, but jitter amount"
-                    "- sigma_az, el, psi or variance_r - have not been specified or are 0."
+                    "- sigma_az, el, psi - have not been specified or are 0."
                     "Please specify a jitter amount, change the jitter method, or "
                     "disable the jitter operator."
                 )
@@ -157,7 +143,7 @@ class PointingJitter(Operator):
                 draws = [
                     toast.rng.random(
                         num_samples,
-                        key=(self.seed, ob.uid),
+                        key=(self.realization, ob.uid),
                         counter=(i, first),
                         sampler="gaussian",
                     )
@@ -206,15 +192,10 @@ class PointingJitter(Operator):
                     ob.shared[key_out].set(new, fromrank=0)
 
         if self.method == "radial":
-            if self.variance_r != 0.0:
-                # Variance has been defined - set sigma r to sqrt
-                self.sigma_r = (
-                    np.sqrt((self.variance_r * u.arcsec * u.arcsec)).to(u.rad).value
-                )
             if self.sigma_r == 0.0:
                 raise ValueError(
                     "Radial jitter has been enabled, but jitter amount"
-                    "(sigma_r or variance_r) has not been specified or is 0."
+                    "(sigma_r) has not been specified or is 0."
                     "Please specify a jitter amount, change the jitter method, or "
                     "disable the jitter operator."
                 )
@@ -228,7 +209,7 @@ class PointingJitter(Operator):
                 draws = [
                     toast.rng.random(
                         num_samples,
-                        key=(self.seed, ob.uid),
+                        key=(self.realization, ob.uid),
                         counter=(2 + i, first),
                         sampler="gaussian",
                     )
@@ -238,7 +219,7 @@ class PointingJitter(Operator):
                 uniform_draws = [
                     toast.rng.random(
                         num_samples,
-                        key=(self.seed, ob.uid),
+                        key=(self.realization, ob.uid),
                         counter=(i, first),
                         sampler="uniform_01",
                     )
